@@ -1,15 +1,28 @@
+import { db } from '../db';
+import { subscriptionsTable } from '../db/schema';
 import { type UpdateSubscriptionStatusInput, type Subscription } from '../schema';
+import { eq } from 'drizzle-orm';
 
-export async function updateSubscriptionStatus(input: UpdateSubscriptionStatusInput): Promise<Subscription> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is updating the status of an existing subscription.
-    // This is used for canceling, expiring, or reactivating subscriptions.
-    return Promise.resolve({
-        id: input.id,
-        user_id: 1, // Placeholder
-        insight_id: 1, // Placeholder
+export const updateSubscriptionStatus = async (input: UpdateSubscriptionStatusInput): Promise<Subscription> => {
+  try {
+    // Update subscription status
+    const result = await db.update(subscriptionsTable)
+      .set({ 
         status: input.status,
-        subscribed_at: new Date(),
-        expires_at: input.status === 'expired' ? new Date() : null
-    } as Subscription);
-}
+        // Set expires_at to now if status is 'expired', otherwise keep existing value
+        ...(input.status === 'expired' && { expires_at: new Date() })
+      })
+      .where(eq(subscriptionsTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Subscription with id ${input.id} not found`);
+    }
+
+    return result[0];
+  } catch (error) {
+    console.error('Subscription status update failed:', error);
+    throw error;
+  }
+};

@@ -1,15 +1,59 @@
+import { db } from '../db';
+import { subscriptionsTable, usersTable, analysisInsightsTable } from '../db/schema';
 import { type CreateSubscriptionInput, type Subscription } from '../schema';
+import { eq, and } from 'drizzle-orm';
 
-export async function createSubscription(input: CreateSubscriptionInput): Promise<Subscription> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is creating a new subscription for a user to an analysis insight.
-    // It should check if the user already has an active subscription and handle payment logic.
-    return Promise.resolve({
-        id: 1, // Placeholder ID
+export const createSubscription = async (input: CreateSubscriptionInput): Promise<Subscription> => {
+  try {
+    // Verify that the user exists
+    const user = await db.select()
+      .from(usersTable)
+      .where(eq(usersTable.id, input.user_id))
+      .execute();
+
+    if (user.length === 0) {
+      throw new Error(`User with id ${input.user_id} not found`);
+    }
+
+    // Verify that the analysis insight exists
+    const insight = await db.select()
+      .from(analysisInsightsTable)
+      .where(eq(analysisInsightsTable.id, input.insight_id))
+      .execute();
+
+    if (insight.length === 0) {
+      throw new Error(`Analysis insight with id ${input.insight_id} not found`);
+    }
+
+    // Check if user already has an active subscription to this insight
+    const existingSubscription = await db.select()
+      .from(subscriptionsTable)
+      .where(
+        and(
+          eq(subscriptionsTable.user_id, input.user_id),
+          eq(subscriptionsTable.insight_id, input.insight_id),
+          eq(subscriptionsTable.status, 'active')
+        )
+      )
+      .execute();
+
+    if (existingSubscription.length > 0) {
+      throw new Error(`User already has an active subscription to this insight`);
+    }
+
+    // Create the subscription
+    const result = await db.insert(subscriptionsTable)
+      .values({
         user_id: input.user_id,
         insight_id: input.insight_id,
-        status: 'active',
-        subscribed_at: new Date(),
-        expires_at: null // Placeholder for permanent subscription
-    } as Subscription);
-}
+        status: 'active'
+      })
+      .returning()
+      .execute();
+
+    return result[0];
+  } catch (error) {
+    console.error('Subscription creation failed:', error);
+    throw error;
+  }
+};
